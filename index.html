@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fledge</title>
+    <meta
+      name="description"
+      content="A 3D platformer about a young puffin, a tide you can move, and a lighthouse."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <meta property="og:title" content="Fledge" />
+    <meta property="og:type" content="website" />
+    <meta property="og:description" content="A 3D platformer about a young puffin, a tide you can move, and a lighthouse." />
+    <meta name="theme-color" content="#d5e8f1" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <style>
+      @font-face {
+        font-family: Cabin;
+        font-weight: 500;
+        src: url(fonts/cabin-500.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: Cabin;
+        font-weight: 700;
+        src: url(fonts/cabin-700.woff2) format("woff2");
+      }
+      :root {
+        color-scheme: light;
+        --ink: #10242b;
+        --paper: #d5e8f1;
+        --t: max(20px, env(safe-area-inset-top, 0px));
+        --b: max(20px, env(safe-area-inset-bottom, 0px));
+        --l: max(22px, env(safe-area-inset-left, 0px));
+        --r: max(22px, env(safe-area-inset-right, 0px));
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+        margin: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--paper);
+      }
+      body {
+        color: var(--ink);
+        font:
+          500 17px/1.45 Cabin,
+          "Gill Sans",
+          "Trebuchet MS",
+          sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+        overscroll-behavior: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        transition: opacity 0.25s;
+      }
+      .dark canvas {
+        opacity: 0;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        min-height: 44px;
+        text-align: left;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 4px;
+      }
+      h1,
+      h2 {
+        font-weight: 500;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+      }
+      h1 {
+        font-size: clamp(46px, 13vmin, 92px);
+        margin-left: -0.04em;
+      }
+      h2 {
+        font-size: 30px;
+      }
+      .main {
+        background: var(--ink);
+        color: var(--paper);
+        font-weight: 700;
+        padding: 0 26px;
+        min-height: 50px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 24px;
+      }
+      .screen {
+        position: fixed;
+        inset: 0;
+        padding: var(--t) var(--r) var(--b) var(--l);
+        display: none;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      [data-state="title"] #title,
+      [data-state="pause"] #paused,
+      [data-state="done"] #done,
+      [data-state="end"] #end {
+        display: flex;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "./lib/three.module.min.js" } }
+    </script>
+    <style>
+      #title,
+      #done,
+      #end,
+      #say {
+        text-shadow:
+          0 0 6px color-mix(in srgb, var(--paper) 55%, transparent),
+          0 0 14px color-mix(in srgb, var(--paper) 45%, transparent);
+      }
+      .main {
+        text-shadow: none;
+      }
+    </style>
+  </head>
+  <body data-state="load" class="dark">
+    <canvas id="c" aria-label="The game"></canvas>
+
+    <style>
+      #play {
+        position: fixed;
+        inset: 0;
+        display: none;
+        touch-action: none;
+      }
+      [data-state="play"] #play,
+      [data-state="flight"] #play {
+        display: block;
+      }
+      #stick {
+        position: absolute;
+        left: 0;
+        top: 0;
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      #stick.on {
+        opacity: 1;
+      }
+      #stick::before {
+        content: "";
+        position: absolute;
+        width: 116px;
+        height: 116px;
+        margin: -58px;
+        border-radius: 50%;
+        border: 1.5px solid #ffffffb0;
+        box-shadow: 0 0 0 1px #0002;
+      }
+      #knob::before {
+        content: "";
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        margin: -9px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 0 1px #0002;
+      }
+      .act {
+        position: absolute;
+        border-radius: 50%;
+        border: 1.5px solid #ffffffb0;
+        box-shadow: 0 0 0 1px #0002;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 700;
+        text-align: center;
+        text-shadow: 0 0 5px #0007;
+        touch-action: none;
+      }
+      .act.on {
+        background: #ffffff59;
+      }
+      .act span {
+        transition: opacity 0.6s;
+      }
+      .known span {
+        opacity: 0;
+      }
+      #jump {
+        width: 92px;
+        height: 92px;
+        right: var(--r);
+        bottom: calc(var(--b) + 46px);
+      }
+      #dive {
+        width: 70px;
+        height: 70px;
+        right: calc(var(--r) + 96px);
+        bottom: calc(var(--b) + 6px);
+      }
+      [data-input="keys"] .act,
+      [data-input="pad"] .act,
+      [data-state="flight"] #dive {
+        display: none;
+      }
+      #say {
+        position: absolute;
+        left: var(--l);
+        top: calc(var(--t) + 2px);
+        right: 90px;
+        pointer-events: none;
+        font-size: 19px;
+        line-height: 1.3;
+        opacity: 0;
+        transition: opacity 0.25s;
+      }
+      #say.on {
+        opacity: 1;
+      }
+      #pause {
+        position: absolute;
+        right: calc(var(--r) - 15px);
+        top: calc(var(--t) - 8px);
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-content: center;
+        grid-auto-flow: column;
+        gap: 5px;
+      }
+      #pause i {
+        width: 2px;
+        height: 15px;
+        background: currentColor;
+      }
+    </style>
+    <div id="play">
+      <div id="stick"><div id="knob"></div></div>
+      <button id="dive" class="act" type="button"><span>Slide</span></button>
+      <button id="jump" class="act" type="button"><span>Jump</span></button>
+      <p id="say" role="status"></p>
+      <button id="pause" type="button" aria-label="Pause"><i></i><i></i></button>
+    </div>
+
+    <style>
+      #title .row {
+        margin-top: 18px;
+      }
+      #places {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 20px;
+        margin-top: 8px;
+      }
+      #places button {
+        font-size: 19px;
+        opacity: 0.88;
+        white-space: nowrap;
+      }
+      #places button[aria-pressed="true"] {
+        opacity: 1;
+        font-weight: 700;
+        box-shadow: inset 0 -2px var(--ink);
+      }
+      @media (min-width: 640px) {
+        #places {
+          flex-wrap: nowrap;
+        }
+      }
+    </style>
+    <section id="title" class="screen" aria-label="Start">
+      <h1>Fledge</h1>
+      <div id="places" role="group" aria-label="Where to start"></div>
+      <div class="row">
+        <button id="start" class="main" type="button">Play</button><span id="record"></span>
+      </div>
+    </section>
+
+    <style>
+      #paused {
+        background: color-mix(in srgb, var(--paper) 86%, transparent);
+        gap: 16px;
+      }
+      #paused label {
+        display: grid;
+        grid-template-columns: 4em 180px;
+        align-items: center;
+        min-height: 44px;
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 44px;
+        background: none;
+        color: inherit;
+      }
+      input::-webkit-slider-runnable-track {
+        height: 1.5px;
+        background: currentColor;
+      }
+      input::-moz-range-track {
+        height: 1.5px;
+        background: currentColor;
+      }
+      input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 18px;
+        height: 18px;
+        margin-top: -8px;
+        border-radius: 50%;
+        border: 0;
+        background: currentColor;
+      }
+      input::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 0;
+        background: currentColor;
+      }
+    </style>
+    <section id="paused" class="screen" aria-label="Paused">
+      <h2 id="pausedName"></h2>
+      <button id="resume" class="main" type="button">Resume</button>
+      <div class="row">
+        <button id="lamp" type="button">Back to last lamp</button
+        ><button id="again" type="button">Start over</button><button id="quit" type="button">Leave</button>
+      </div>
+      <div>
+        <label for="music">Music <input id="music" type="range" min="0" max="1" step="0.05" /></label
+        ><label for="fx">Sound <input id="fx" type="range" min="0" max="1" step="0.05" /></label>
+      </div>
+    </section>
+    <section id="done" class="screen" aria-label="Finished">
+      <h2 id="doneName"></h2>
+      <p id="doneText"></p>
+      <div class="row" style="margin-top: 14px">
+        <button id="next" class="main" type="button"></button
+        ><button id="replay" type="button">Play again</button
+        ><button id="doneQuit" type="button">Leave</button>
+      </div>
+    </section>
+    <section id="end" class="screen" aria-label="The end">
+      <h2>Out to sea</h2>
+      <p id="endText"></p>
+      <div class="row" style="margin-top: 14px">
+        <button id="endQuit" class="main" type="button">Back to the start</button>
+      </div>
+    </section>
+    <p id="fail" class="screen">This game needs WebGL 2, which did not start in this browser.</p>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
